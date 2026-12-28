@@ -73,7 +73,7 @@ final class GradesClientTests: XCTestCase {
         grades = try GradesClient(apiKey: "test-key", session: URLSession(configuration: config))
     }
 
-    func respond(_ status: Int = 200, _ json: String, headers: [String: String] = [:]) {
+    func respond(_ json: String, status: Int = 200, headers: [String: String] = [:]) {
         MockURLProtocol.handler = { _ in
             (status, headers.merging(["Content-Type": "application/json"]) { a, _ in a }, Data(json.utf8))
         }
@@ -229,7 +229,7 @@ final class GradesClientTests: XCTestCase {
     // MARK: - sendReviewRequest
 
     func testSendReviewRequestEmailOnly() async throws {
-        respond(201, #"{"data":{"id":"rr_1","status":"scheduled","held_message":null},"meta":{"existing":false}}"#)
+        respond(#"{"data":{"id":"rr_1","status":"scheduled","held_message":null},"meta":{"existing":false}}"#, status: 201)
         let result = try await grades.sendReviewRequest(company: company, email: " sam@example.com ", name: "Sam",
                                                         externalRef: "JOB-42", delayMinutes: 60)
         XCTAssertEqual(result, ReviewRequestResult(requestID: "rr_1", status: "scheduled", existing: false, note: nil))
@@ -263,21 +263,21 @@ final class GradesClientTests: XCTestCase {
     // MARK: - Errors
 
     func testAPIErrorUsesDetail() async {
-        respond(403, #"{"title":"Forbidden","detail":"This key cannot reach that business."}"#)
+        respond(#"{"title":"Forbidden","detail":"This key cannot reach that business."}"#, status: 403)
         await expectError(.api(status: 403, message: "This key cannot reach that business.")) {
             _ = try await self.grades.listBusinesses()
         }
     }
 
     func testRateLimitAddsRetryAfter() async {
-        respond(429, "{}", headers: ["Retry-After": "30"])
+        respond("{}", status: 429, headers: ["Retry-After": "30"])
         await expectError(.api(status: 429, message: "Too many requests. Try again in 30 seconds.")) {
             _ = try await self.grades.listBusinesses()
         }
     }
 
     func testUnauthorizedPointsToKeyPage() async {
-        respond(401, "not json")
+        respond("not json", status: 401)
         await expectError(.api(status: 401,
                                message: "Add a valid Grades.com API key. Create one at https://my.grades.com/connect.")) {
             _ = try await self.grades.listBusinesses()
@@ -285,7 +285,7 @@ final class GradesClientTests: XCTestCase {
     }
 
     func testSuccessWithoutJSONIsUnreadable() async {
-        respond(200, "<html>")
+        respond("<html>", status: 200)
         await expectError(.unreadableResponse) { _ = try await self.grades.listBusinesses() }
     }
 
